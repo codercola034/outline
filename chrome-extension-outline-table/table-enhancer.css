@@ -1,0 +1,91 @@
+/* Toolbar injected next to Outline table wrappers */
+.outline-table-tools-host {
+  font-family:
+    system-ui,
+    -apple-system,
+    Segoe UI,
+    Roboto,
+    sans-serif;
+  font-size: 12px;
+  box-sizing: border-box;
+}
+
+.outline-table-tools-host *,
+.outline-table-tools-host *::before,
+.outline-table-tools-host *::after {
+  box-sizing: border-box;
+}
+
+.outline-table-tools-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 8px;
+  margin-bottom: 6px;
+  border-radius: 8px;
+  background: rgba(30, 30, 35, 0.92);
+  color: #f2f2f2;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+}
+
+.outline-table-tools-bar[data-disabled="true"] {
+  opacity: 0.65;
+}
+
+.outline-table-tools-label {
+  font-weight: 600;
+  margin-right: 4px;
+  color: #b9c0ff;
+}
+
+.outline-table-tools-bar button {
+  cursor: pointer;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.08);
+  color: inherit;
+  border-radius: 6px;
+  padding: 4px 10px;
+  font-size: 12px;
+}
+
+.outline-table-tools-bar button:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.15);
+}
+
+.outline-table-tools-bar button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.outline-table-tools-bar input[type="number"],
+.outline-table-tools-bar input[type="text"],
+.outline-table-tools-bar select {
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(0, 0, 0, 0.35);
+  color: #fff;
+  padding: 4px 8px;
+  font-size: 12px;
+  max-width: 140px;
+}
+
+.outline-table-tools-bar .outline-table-tools-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+}
+
+.outline-table-tools-bar .outline-table-tools-hint {
+  flex-basis: 100%;
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.55);
+  margin-top: 2px;
+}
+
+.outline-table-tools-pin-bg {
+  background-color: var(--outline-pin-bg, #fff) !important;
+}
