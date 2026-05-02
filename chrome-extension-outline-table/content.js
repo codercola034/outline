@@ -9,8 +9,17 @@ const PIN_CLASS = "outline-table-tools-pin-cell";
 const PIN_BG_CLASS = "outline-table-tools-pin-bg";
 const STORAGE_PREFIX = "outlineTableTools:v1";
 
+/** Debounce document scans — editor emits constant mutations while typing. */
+const SCAN_DEBOUNCE_MS = 500;
+
 /** @type {WeakMap<Element, TableToolState>} */
 const tableState = new WeakMap();
+
+/** @type {number | undefined} */
+let scanDebounceTimer;
+
+/** @type {boolean} */
+let scanScheduled = false;
 
 /**
  * @typedef {object} TableToolState
@@ -32,6 +41,52 @@ const tableState = new WeakMap();
 
 function log(...args) {
   console.debug("[Outline Table Tools]", ...args);
+}
+
+/**
+ * Ignore mutations from our toolbar and unrelated subtrees.
+ *
+ * @param {MutationRecord[]} mutations
+ * @returns {boolean}
+ */
+function mutationsMayAddTableWrapper(mutations) {
+  for (let m = 0; m < mutations.length; m++) {
+    const rec = mutations[m];
+    if (rec.type !== "childList") {
+      continue;
+    }
+
+    const nodes = rec.addedNodes;
+    for (let i = 0; i < nodes.length; i++) {
+      const n = nodes[i];
+      if (n.nodeType !== Node.ELEMENT_NODE) {
+        continue;
+      }
+      const el = /** @type {Element} */ (n);
+      if (el.closest(`.${HOST_CLASS}`)) {
+        continue;
+      }
+      if (el.matches(WRAPPER_SELECTOR)) {
+        return true;
+      }
+      if (el.querySelector(WRAPPER_SELECTOR)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+function scheduleScanDocument() {
+  if (scanScheduled) {
+    return;
+  }
+  scanScheduled = true;
+  clearTimeout(scanDebounceTimer);
+  scanDebounceTimer = window.setTimeout(() => {
+    scanScheduled = false;
+    scanDocument();
+  }, SCAN_DEBOUNCE_MS);
 }
 
 /**
@@ -506,9 +561,15 @@ function bindToolbarControls(state) {
     persistState(state);
   });
 
+  /** Debounce pin updates — applyPin mutates styles and can retrigger ResizeObserver. */
+  /** @type {number | undefined} */
+  let pinDebounceTimer;
   /** @type {ResizeObserverCallback} */
   const roCb = () => {
-    applyPin(state);
+    clearTimeout(pinDebounceTimer);
+    pinDebounceTimer = window.setTimeout(() => {
+      applyPin(state);
+    }, 50);
   };
   state.resizeObserver = new ResizeObserver(roCb);
   state.resizeObserver.observe(state.scrollHost);
@@ -607,8 +668,11 @@ function scanDocument() {
 }
 
 function initObserver() {
-  const observer = new MutationObserver(() => {
-    scanDocument();
+  const observer = new MutationObserver((mutations) => {
+    if (!mutationsMayAddTableWrapper(mutations)) {
+      return;
+    }
+    scheduleScanDocument();
   });
   observer.observe(document.documentElement, {
     childList: true,
