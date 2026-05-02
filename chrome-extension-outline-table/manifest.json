@@ -1,0 +1,17 @@
+{
+  "manifest_version": 3,
+  "name": "Outline Table Tools",
+  "version": "1.0.0",
+  "description": "Sort, filter, and pin columns on Outline wiki tables (client-side view tools).",
+  "permissions": ["storage"],
+  "host_permissions": ["http://*/*", "https://*/*"],
+  "content_scripts": [
+    {
+      "matches": ["http://*/*", "https://*/*"],
+      "js": ["content.js"],
+      "css": ["table-enhancer.css"],
+      "run_at": "document_idle",
+      "all_frames": false
+    }
+  ]
+}
