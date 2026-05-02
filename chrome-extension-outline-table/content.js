@@ -15,6 +15,10 @@ const SCAN_DEBOUNCE_MS = 500;
 /** @type {WeakMap<Element, TableToolState>} */
 const tableState = new WeakMap();
 
+/** Toolbar div → state (for teardown when orphan host removed). */
+/** @type {WeakMap<Element, TableToolState>} */
+const toolbarHostToState = new WeakMap();
+
 /** @type {number | undefined} */
 let scanDebounceTimer;
 
@@ -75,6 +79,87 @@ function mutationsMayAddTableWrapper(mutations) {
     }
   }
   return false;
+}
+
+/**
+ * React often replaces `.table-wrapper` nodes; our toolbar is left behind without the
+ * WeakMap entry. Schedule cleanup when table wrappers are removed.
+ *
+ * @param {MutationRecord[]} mutations
+ * @returns {boolean}
+ */
+function mutationsMayRemoveTableWrapper(mutations) {
+  for (let m = 0; m < mutations.length; m++) {
+    const rec = mutations[m];
+    if (rec.type !== "childList") {
+      continue;
+    }
+    const removed = rec.removedNodes;
+    for (let i = 0; i < removed.length; i++) {
+      const n = removed[i];
+      if (n.nodeType !== Node.ELEMENT_NODE) {
+        continue;
+      }
+      const el = /** @type {Element} */ (n);
+      if (el.matches(WRAPPER_SELECTOR)) {
+        return true;
+      }
+      if (el.querySelector?.(WRAPPER_SELECTOR)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+/**
+ * Disconnect observers for a toolbar state (wrapper still in WeakMap).
+ *
+ * @param {TableToolState} state
+ */
+function teardownToolbarState(state) {
+  if (state.resizeObserver) {
+    try {
+      state.resizeObserver.disconnect();
+    } catch {
+      /* ignore */
+    }
+    state.resizeObserver = null;
+  }
+}
+
+/**
+ * Remove toolbar hosts that no longer sit immediately before a `.table-wrapper`
+ * (orphans left after React replaced the table node).
+ */
+function removeOrphanToolbarHosts() {
+  const hosts = document.querySelectorAll(`.${HOST_CLASS}`);
+  hosts.forEach((host) => {
+    const next = host.nextElementSibling;
+    if (!next || !next.matches(WRAPPER_SELECTOR)) {
+      const st = toolbarHostToState.get(host);
+      if (st) {
+        teardownToolbarState(st);
+      }
+      host.remove();
+    }
+  });
+}
+
+/**
+ * If a new wrapper already has our toolbar as previous sibling (remount), drop the stale bar.
+ *
+ * @param {HTMLDivElement} wrapper
+ */
+function removeStaleToolbarBeforeWrapper(wrapper) {
+  const prev = wrapper.previousElementSibling;
+  if (prev && prev.classList.contains(HOST_CLASS)) {
+    const st = toolbarHostToState.get(prev);
+    if (st) {
+      teardownToolbarState(st);
+    }
+    prev.remove();
+  }
 }
 
 function scheduleScanDocument() {
@@ -579,6 +664,8 @@ function bindToolbarControls(state) {
  * @param {HTMLDivElement} wrapper
  */
 function mountToolbar(wrapper) {
+  removeStaleToolbarBeforeWrapper(wrapper);
+
   if (wrapper.dataset.outlineToolsMounted === "1") {
     return;
   }
@@ -648,6 +735,7 @@ function mountToolbar(wrapper) {
   wrapper.parentElement?.insertBefore(state.toolbarHost, wrapper);
 
   tableState.set(wrapper, state);
+  toolbarHostToState.set(state.toolbarHost, state);
   refreshToolbarDisabled(state);
 
   chrome.storage.local.get(storageKeyForPage(), (items) => {
@@ -662,6 +750,7 @@ function mountToolbar(wrapper) {
 }
 
 function scanDocument() {
+  removeOrphanToolbarHosts();
   document.querySelectorAll(WRAPPER_SELECTOR).forEach((el) => {
     mountToolbar(/** @type {HTMLDivElement} */ (el));
   });
@@ -669,7 +758,13 @@ function scanDocument() {
 
 function initObserver() {
   const observer = new MutationObserver((mutations) => {
-    if (!mutationsMayAddTableWrapper(mutations)) {
+    const removedWrapper = mutationsMayRemoveTableWrapper(mutations);
+    if (removedWrapper) {
+      removeOrphanToolbarHosts();
+    }
+    const needScan =
+      mutationsMayAddTableWrapper(mutations) || removedWrapper;
+    if (!needScan) {
       return;
     }
     scheduleScanDocument();
